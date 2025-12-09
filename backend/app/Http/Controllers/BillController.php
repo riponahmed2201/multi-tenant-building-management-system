@@ -3,94 +3,63 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bill;
-use App\Models\Flat;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
-use App\Jobs\SendBillCreatedEmail;
-use App\Jobs\SendBillPaidEmail;
+use App\Services\BillService;
+use App\Http\Requests\Bill\StoreBillRequest;
+use App\Http\Requests\Bill\UpdateBillRequest;
 
 class BillController extends Controller
 {
     use AuthorizesRequests;
 
-    public function index()
+    protected $billService;
+
+    public function __construct(BillService $billService)
     {
-        $user = Auth::user();
-        if ($user->role === 'admin') {
-            return Bill::all();
-        }
-        if ($user->role === 'tenant') {
-             // Tenant sees bills for their flat(s)
-             // Assuming User has 'flat' relationship or we query manually
-             $flatId = $user->flat ? $user->flat->id : null;
-             if (!$flatId) return [];
-             return Bill::where('flat_id', $flatId)->with('category', 'flat')->get();
-        }
-        // Owner sees all bills for their flats
-        // HasManyThrough User->bills (if defined) or via flats
-        // We'll use the 'flats' relationship to get IDs
-        $flatIds = $user->flats()->pluck('id');
-        return Bill::whereIn('flat_id', $flatIds)->with('category', 'flat')->get();
+        $this->billService = $billService;
     }
 
-    public function store(Request $request)
+    public function index()
     {
-        $validated = $request->validate([
-            'flat_id' => 'required|exists:flats,id',
-            'bill_category_id' => 'required|exists:bill_categories,id',
-            'amount' => 'required|numeric',
-            'month' => 'required|string',
-            'year' => 'required|integer',
-            'status' => 'in:pending,paid'
-        ]);
-
-        $flat = Flat::findOrFail($validated['flat_id']);
-        
-        // Authorization: Ensure owner owns the flat
-        // (Assuming admin can create any bill, or restrict to owner)
-        if (Auth::user()->role !== 'admin' && $flat->building->owner_id !== Auth::id()) {
-            return response()->json(['error' => 'Unauthorized flat'], 403);
+        try {
+            return $this->billService->getAll(Auth::user());
+        } catch (\Exception $e) {
+            return response()->json(['error' => $e->getMessage()], 500);
         }
+    }
 
-        $bill = Bill::create($validated);
+    public function store(StoreBillRequest $request)
+    {
+        $bill = $this->billService->create(Auth::user(), $request->validated());
 
-        // Send Email
-        dispatch(new SendBillCreatedEmail($bill));
-
-        return response()->json($bill, 201);
+        return new \App\Http\Resources\BillResource($bill);
     }
 
     public function show(Bill $bill)
     {
         $this->authorize('view', $bill);
-        return $bill;
+        return new \App\Http\Resources\BillResource($bill);
     }
 
-    public function update(Request $request, Bill $bill)
+    public function update(UpdateBillRequest $request, Bill $bill)
     {
         $this->authorize('update', $bill);
 
-        $validated = $request->validate([
-            'amount' => 'numeric',
-            'status' => 'in:pending,paid'
-        ]);
+        $updatedBill = $this->billService->update($bill, $request->validated());
 
-        $oldStatus = $bill->status;
-        $bill->update($validated);
-        $newStatus = $bill->status;
-
-        if ($oldStatus !== 'paid' && $newStatus === 'paid') {
-            dispatch(new SendBillPaidEmail($bill));
-        }
-
-        return response()->json($bill);
+        return new \App\Http\Resources\BillResource($updatedBill);
     }
 
     public function destroy(Bill $bill)
     {
-        $this->authorize('delete', $bill);
-        $bill->delete();
-        return response()->noContent();
+        try {
+            $this->authorize('delete', $bill);
+            $this->billService->delete($bill);
+            return response()->noContent();
+        } catch (\Exception $e) {
+            return response()->json(['error' => $e->getMessage()], 403);
+        }
     }
 }
