@@ -1,0 +1,9 @@
+
+   WARN  Tests\Feature\TenantIsolationTest
+  Γ£ô owner cΓÇª 0.89s  
+  Γ£ô owner cΓÇª 0.20s  
+  ! admin cΓÇª 0.05s  
+
+  Tests:    1 risky, 2 passed (6 assertions)
+  Duration: 1.46s
+

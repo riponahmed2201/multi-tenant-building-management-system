@@ -6,54 +6,50 @@ use App\Models\Building;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use App\Services\BuildingService;
+use App\Http\Requests\Building\StoreBuildingRequest;
+use App\Http\Requests\Building\UpdateBuildingRequest;
 
 class BuildingController extends Controller
 {
     use AuthorizesRequests;
 
-    public function index()
+    protected $buildingService;
+
+    public function __construct(BuildingService $buildingService)
     {
-        $user = Auth::user();
-        if ($user->role === 'admin') {
-            return Building::all();
-        }
-        return $user->buildings;
+        $this->buildingService = $buildingService;
     }
 
-    public function store(Request $request)
+    public function index()
     {
-        $validated = $request->validate([
-            'name' => 'required|string',
-            'address' => 'required|string',
-        ]);
+        return \App\Http\Resources\BuildingResource::collection($this->buildingService->getAll(Auth::user()));
+    }
 
-        $building = Auth::user()->buildings()->create($validated);
-        return response()->json($building, 201);
+    public function store(StoreBuildingRequest $request)
+    {
+        $building = $this->buildingService->create(Auth::user(), $request->validated());
+        return new \App\Http\Resources\BuildingResource($building);
     }
 
     public function show(Building $building)
     {
         $this->authorize('view', $building);
-        return $building;
+        return new \App\Http\Resources\BuildingResource($building);
     }
 
-    public function update(Request $request, Building $building)
+    public function update(UpdateBuildingRequest $request, Building $building)
     {
         $this->authorize('update', $building);
         
-        $validated = $request->validate([
-            'name' => 'string',
-            'address' => 'string',
-        ]);
-        
-        $building->update($validated);
-        return response()->json($building);
+        $updatedBuilding = $this->buildingService->update($building, $request->validated());
+        return new \App\Http\Resources\BuildingResource($updatedBuilding);
     }
 
     public function destroy(Building $building)
     {
         $this->authorize('delete', $building);
-        $building->delete();
+        $this->buildingService->delete($building);
         return response()->noContent();
     }
 }

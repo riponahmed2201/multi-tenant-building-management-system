@@ -9,7 +9,7 @@ class FlatPolicy
 {
     public function before(User $user, string $ability): bool|null
     {
-        if ($user->role === 'admin') {
+        if ($user->role === \App\Enums\UserRole::Admin) {
             return true;
         }
         return null;

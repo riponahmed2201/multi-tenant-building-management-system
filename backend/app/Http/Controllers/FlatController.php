@@ -3,74 +3,53 @@
 namespace App\Http\Controllers;
 
 use App\Models\Flat;
-use App\Models\Building;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use App\Services\FlatService;
+use App\Http\Requests\Flat\StoreFlatRequest;
+use App\Http\Requests\Flat\UpdateFlatRequest;
 
 class FlatController extends Controller
 {
     use AuthorizesRequests;
 
-    public function index()
+    protected $flatService;
+
+    public function __construct(FlatService $flatService)
     {
-        $user = Auth::user();
-        if ($user->role === 'admin') {
-            return Flat::with('building', 'tenant')->get();
-        }
-        if ($user->role === 'tenant') {
-             // Tenant sees their own flat(s)
-             return Flat::where('tenant_id', $user->id)->with('building')->get();
-        }
-        // Owner logic: Return flats belonging to owner's buildings
-        // We can use HasManyThrough relationship defined in User model
-        return $user->flats()->with('building', 'tenant')->get();
+        $this->flatService = $flatService;
     }
 
-    public function store(Request $request)
+    public function index()
     {
-        // Only owner can create flat? Or admin?
-        // If owner creates, must use their own building.
-        $validated = $request->validate([
-            'building_id' => 'required|exists:buildings,id',
-            'number' => 'required|string',
-            'tenant_id' => 'nullable|exists:users,id'
-        ]);
+        return \App\Http\Resources\FlatResource::collection($this->flatService->getAll(Auth::user()));
+    }
 
-        $building = Building::findOrFail($validated['building_id']);
-        
-        // Check if user owns the building (unless admin)
-        if (Auth::user()->role !== 'admin' && $building->owner_id !== Auth::id()) {
-            return response()->json(['error' => 'Unauthorized building'], 403);
-        }
-
-        $flat = Flat::create($validated);
-        return response()->json($flat, 201);
+    public function store(StoreFlatRequest $request)
+    {
+        $flat = $this->flatService->create(Auth::user(), $request->validated());
+        return new \App\Http\Resources\FlatResource($flat);
     }
 
     public function show(Flat $flat)
     {
         $this->authorize('view', $flat);
-        return $flat->load('building', 'tenant');
+        return new \App\Http\Resources\FlatResource($flat->load('building', 'tenant'));
     }
 
-    public function update(Request $request, Flat $flat)
+    public function update(UpdateFlatRequest $request, Flat $flat)
     {
         $this->authorize('update', $flat);
 
-        $validated = $request->validate([
-            'number' => 'string',
-            'tenant_id' => 'nullable|exists:users,id'
-        ]);
-
-        $flat->update($validated);
-        return response()->json($flat);
+        $updatedFlat = $this->flatService->update($flat, $request->validated());
+        return new \App\Http\Resources\FlatResource($updatedFlat);
     }
 
     public function destroy(Flat $flat)
     {
         $this->authorize('delete', $flat);
-        $flat->delete();
+        $this->flatService->delete($flat);
         return response()->noContent();
     }
 }
