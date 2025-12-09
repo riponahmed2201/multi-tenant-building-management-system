@@ -1,0 +1,25 @@
+
+   FAIL  Tests\Feature\TenantIsolationTest
+  Γ¿» owner cΓÇª 0.70s  
+  ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ  
+   FΓÇª  ParseError   
+  syntax error, unexpected token "public", expecting end of file
+
+  at app\Models\User.php:53
+     49Γûò         ];
+     50Γûò     }
+     51Γûò     }
+     52Γûò 
+  Γ₧£  53Γûò     public function getJWTIdentifier()
+     54Γûò     {
+     55Γûò         return $this->getKey();
+     56Γûò     }
+     57Γûò
+
+  1   app\Models\User.php:53
+  2   tests\Feature\TenantIsolationTest.php:18
+
+
+  Tests:    1 failed (0 assertions)
+  Duration: 0.92s
+
